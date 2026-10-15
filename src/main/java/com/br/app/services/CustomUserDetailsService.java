@@ -6,28 +6,26 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 import com.br.app.entities.User;
+import com.br.app.repositories.UserRepository;
 
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
 
-    private final UserService userService;
+    private final UserRepository userRepository;
 
-    public CustomUserDetailsService(UserService userService) {
-        this.userService = userService;
+    public CustomUserDetailsService(UserRepository userRepository) {
+        this.userRepository = userRepository;
     }
 
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        try {
-            User user = userService.findByEmail(username);
+        User user = userRepository.findByEmailIgnoreCase(username)
+            .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado: " + username));
 
-            return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getEmail())
-                .password(user.getPassword())
-                .roles(user.getRole())
-                .build();
-        } catch (RuntimeException ex) {
-            throw new UsernameNotFoundException("Usuário não encontrado: " + username);
-        }
+        return org.springframework.security.core.userdetails.User.builder()
+            .username(user.getEmail())
+            .password(user.getPassword())
+            .roles(user.getRole().name())
+            .build();
     }
 }

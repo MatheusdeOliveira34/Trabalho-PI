@@ -15,7 +15,6 @@ public class UserMapper {
         user.setName(dto.name());
         user.setEmail(dto.email());
         user.setPassword(dto.password());
-        user.setRole(dto.role());
 
         return user;
     }

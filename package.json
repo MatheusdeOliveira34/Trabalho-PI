@@ -1,0 +1,7 @@
+{
+  "name": "back-tcc",
+  "private": true,
+  "scripts": {
+    "start": "mvnw.cmd spring-boot:run"
+  }
+}
