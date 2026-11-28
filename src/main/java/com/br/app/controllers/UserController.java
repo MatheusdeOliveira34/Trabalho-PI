@@ -17,6 +17,8 @@ import com.br.app.entities.User;
 import com.br.app.model.UserMapper;
 import com.br.app.services.UserService;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/users")
 public class UserController {
@@ -37,7 +39,7 @@ public class UserController {
     }
 
     @PostMapping
-    public ResponseEntity<UserResponseDTO> create(@RequestBody UserRequestDTO request) {
+    public ResponseEntity<UserResponseDTO> create(@Valid @RequestBody UserRequestDTO request) {
         User createdUser = userService.create(userMapper.toEntity(request));
         return ResponseEntity.status(HttpStatus.CREATED).body(userMapper.toDTO(createdUser));
     }
