@@ -1,7 +1,5 @@
 package com.br.app.controllers;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -13,6 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.br.app.dto.LoginRequestDTO;
 import com.br.app.dto.LoginResponseDTO;
 
+/**
+ * Login com endpoint próprio, como em "Publish an AuthenticationManager bean"
+ * da documentação do Spring Security. As demais rotas usam HTTP Basic.
+ */
 @RestController
 public class AuthController {
 
@@ -23,22 +25,17 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDTO> login(@RequestBody LoginRequestDTO request) {
-        Authentication authentication = authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword())
-        );
+    public LoginResponseDTO login(@RequestBody LoginRequestDTO request) {
+        Authentication authenticationRequest =
+            UsernamePasswordAuthenticationToken.unauthenticated(request.username(), request.password());
+        Authentication authenticationResponse =
+            this.authenticationManager.authenticate(authenticationRequest);
 
-        String role = authentication.getAuthorities().stream()
+        String role = authenticationResponse.getAuthorities().stream()
             .map(GrantedAuthority::getAuthority)
             .findFirst()
-            .orElse("ROLE_USER");
+            .orElse("ROLE_PROFESSOR");
 
-        LoginResponseDTO response = new LoginResponseDTO(
-            "Login realizado com sucesso",
-            authentication.getName(),
-            role
-        );
-
-        return ResponseEntity.status(HttpStatus.OK).body(response);
+        return new LoginResponseDTO("Login realizado com sucesso", authenticationResponse.getName(), role);
     }
 }
