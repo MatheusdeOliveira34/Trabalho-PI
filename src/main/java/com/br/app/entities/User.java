@@ -52,7 +52,7 @@ public class User {
         this.createdAt = now;
         this.updatedAt = now;
         if (this.role == null) {
-            this.role = Role.USER;
+            this.role = Role.PROFESSOR;
         }
     }
 

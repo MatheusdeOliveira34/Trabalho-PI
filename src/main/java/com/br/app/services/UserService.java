@@ -32,7 +32,7 @@ public class UserService {
         user.setName(user.getName().trim());
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(user.getPassword()));
-        user.setRole(Role.USER);
+        user.setRole(Role.PROFESSOR);
         return userRepository.save(user);
     }
 
