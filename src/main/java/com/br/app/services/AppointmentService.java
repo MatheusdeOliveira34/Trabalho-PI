@@ -1,5 +1,6 @@
 package com.br.app.services;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ import com.br.app.entities.Appointment;
 import com.br.app.entities.AppointmentParticipant;
 import com.br.app.entities.AppointmentStatus;
 import com.br.app.entities.AvailabilitySlot;
+import com.br.app.entities.OverallStatus;
 import com.br.app.entities.Role;
 import com.br.app.entities.User;
 import com.br.app.model.AppointmentMapper;
@@ -55,11 +57,22 @@ public class AppointmentService {
         this.appointmentMapper = appointmentMapper;
     }
 
+    /** ADMIN: bancas dele no período, com os filtros da tela de Bancas (RN34 a RN37). PROFESSOR: ignora os filtros. */
     @Transactional(readOnly = true)
-    public List<AppointmentResponseDTO> list(String email) {
+    public List<AppointmentResponseDTO> list(
+        String email,
+        LocalDate fromDate,
+        LocalDate toDate,
+        List<Long> professorIds,
+        boolean onlyConfirmed
+    ) {
         User current = findUser(email);
         if (current.getRole() == Role.ADMIN) {
-            return appointmentRepository.findByUserEmailIgnoreCaseOrderByStartAtAsc(email).stream()
+            Period period = Period.of(fromDate, toDate, LocalDate.now().atStartOfDay());
+            return appointmentRepository.findByOwnerInPeriod(current.getId(), period.from(), period.to()).stream()
+                .filter(appointment -> hasAllProfessors(appointment, professorIds))
+                .filter(appointment -> !onlyConfirmed
+                    || appointmentMapper.overallStatus(appointment) == OverallStatus.CONFIRMED)
                 .map(appointment -> appointmentMapper.toDTO(appointment, null))
                 .toList();
         }
@@ -266,6 +279,17 @@ public class AppointmentService {
             .filter(user -> user.getId().equals(userId))
             .findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
+    }
+
+    /** RN36: a banca precisa ter todos os professores do filtro. */
+    private boolean hasAllProfessors(Appointment appointment, List<Long> professorIds) {
+        if (professorIds == null || professorIds.isEmpty()) {
+            return true;
+        }
+        List<Long> members = appointment.getParticipants().stream()
+            .map(participant -> participant.getUser().getId())
+            .toList();
+        return members.containsAll(professorIds);
     }
 
     private String normalizeTheme(String theme) {

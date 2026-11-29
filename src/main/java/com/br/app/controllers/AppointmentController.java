@@ -1,8 +1,10 @@
 package com.br.app.controllers;
 
 import java.security.Principal;
+import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.br.app.dto.AppointmentDecisionDTO;
@@ -36,8 +39,14 @@ public class AppointmentController {
     }
 
     @GetMapping
-    public List<AppointmentResponseDTO> list(Principal principal) {
-        return appointmentService.list(principal.getName());
+    public List<AppointmentResponseDTO> list(
+        Principal principal,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+        @RequestParam(required = false) List<Long> professorIds,
+        @RequestParam(defaultValue = "false") boolean onlyConfirmed
+    ) {
+        return appointmentService.list(principal.getName(), from, to, professorIds, onlyConfirmed);
     }
 
     @PostMapping

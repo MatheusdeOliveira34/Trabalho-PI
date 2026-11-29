@@ -1,5 +1,6 @@
 package com.br.app.repositories;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -12,8 +13,6 @@ import com.br.app.entities.Appointment;
 import com.br.app.entities.AppointmentStatus;
 
 public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
-
-    List<Appointment> findByUserEmailIgnoreCaseOrderByStartAtAsc(String email);
 
     Optional<Appointment> findByIdAndUserEmailIgnoreCase(Long id, String email);
 
@@ -33,4 +32,16 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
 
     List<Appointment> findBySlotIdIn(Collection<Long> slotIds);
 
+    @Query("""
+        SELECT a FROM Appointment a
+        WHERE a.user.id = :ownerId
+          AND a.startAt >= :from
+          AND a.startAt < :to
+        ORDER BY a.startAt ASC
+        """)
+    List<Appointment> findByOwnerInPeriod(
+        @Param("ownerId") Long ownerId,
+        @Param("from") LocalDateTime from,
+        @Param("to") LocalDateTime to
+    );
 }
