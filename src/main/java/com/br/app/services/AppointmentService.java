@@ -16,11 +16,13 @@ import com.br.app.dto.PublicAppointmentDTO;
 import com.br.app.entities.Appointment;
 import com.br.app.entities.AppointmentParticipant;
 import com.br.app.entities.AppointmentStatus;
+import com.br.app.entities.AvailabilitySlot;
 import com.br.app.entities.Role;
 import com.br.app.entities.User;
 import com.br.app.model.AppointmentMapper;
 import com.br.app.repositories.AppointmentParticipantRepository;
 import com.br.app.repositories.AppointmentRepository;
+import com.br.app.repositories.AvailabilitySlotRepository;
 import com.br.app.repositories.UserRepository;
 
 @Service
@@ -30,21 +32,26 @@ public class AppointmentService {
         AppointmentStatus.PENDING,
         AppointmentStatus.ACCEPTED
     );
+    private static final int MIN_PROFESSORS = 3;
+    private static final int MAX_PROFESSORS = 5;
 
     private final AppointmentRepository appointmentRepository;
     private final AppointmentParticipantRepository participantRepository;
     private final UserRepository userRepository;
+    private final AvailabilitySlotRepository slotRepository;
     private final AppointmentMapper appointmentMapper;
 
     public AppointmentService(
         AppointmentRepository appointmentRepository,
         AppointmentParticipantRepository participantRepository,
         UserRepository userRepository,
+        AvailabilitySlotRepository slotRepository,
         AppointmentMapper appointmentMapper
     ) {
         this.appointmentRepository = appointmentRepository;
         this.participantRepository = participantRepository;
         this.userRepository = userRepository;
+        this.slotRepository = slotRepository;
         this.appointmentMapper = appointmentMapper;
     }
 
@@ -65,15 +72,7 @@ public class AppointmentService {
     @Transactional(readOnly = true)
     public List<PublicAppointmentDTO> listPublic() {
         return appointmentRepository.findFullyAccepted(AppointmentStatus.ACCEPTED).stream()
-            .map(appointment -> new PublicAppointmentDTO(
-                appointment.getId(),
-                appointment.getStudentName(),
-                appointment.getStartAt(),
-                appointment.getEndAt(),
-                appointment.getParticipants().stream()
-                    .map(participant -> participant.getUser().getName())
-                    .toList()
-            ))
+            .map(appointmentMapper::toPublicDTO)
             .toList();
     }
 
@@ -82,9 +81,14 @@ public class AppointmentService {
         User admin = findUser(email);
         requireAdmin(admin);
         String title = normalizeTitle(request.title());
+        String theme = normalizeTheme(request.theme());
         String studentName = normalizeStudent(request.studentName());
         validatePeriod(request.start(), request.end());
+        validateAdvisorIds(request);
+        AvailabilitySlot slot = resolveSlot(request, admin);
         List<User> selected = resolveParticipants(request.userIds(), admin);
+        User advisor = findInBanca(selected, request.advisorId(), "O orientador precisa estar na banca");
+        User coAdvisor = findInBanca(selected, request.coAdvisorId(), "O coorientador precisa estar na banca");
 
         for (User user : selected) {
             ensureAvailable(user, request.start(), request.end(), null);
@@ -92,8 +96,12 @@ public class AppointmentService {
 
         Appointment appointment = appointmentMapper.toEntity(request);
         appointment.setUser(admin);
+        appointment.setSlot(slot);
         appointment.setTitle(title);
+        appointment.setTheme(theme);
         appointment.setStudentName(studentName);
+        appointment.setAdvisor(advisor);
+        appointment.setCoAdvisor(coAdvisor);
         for (User user : selected) {
             appointment.getParticipants().add(newParticipant(appointment, user));
         }
@@ -107,9 +115,13 @@ public class AppointmentService {
         requireAdmin(admin);
         Appointment appointment = findCreated(email, id);
         String title = normalizeTitle(request.title());
+        String theme = normalizeTheme(request.theme());
         String studentName = normalizeStudent(request.studentName());
         validatePeriod(request.start(), request.end());
+        validateAdvisorIds(request);
         List<User> selected = resolveParticipants(request.userIds(), admin);
+        User advisor = findInBanca(selected, request.advisorId(), "O orientador precisa estar na banca");
+        User coAdvisor = findInBanca(selected, request.coAdvisorId(), "O coorientador precisa estar na banca");
 
         boolean timeChanged = !request.start().equals(appointment.getStartAt())
             || !request.end().equals(appointment.getEndAt());
@@ -130,7 +142,10 @@ public class AppointmentService {
         }
 
         appointment.setTitle(title);
+        appointment.setTheme(theme);
         appointment.setStudentName(studentName);
+        appointment.setAdvisor(advisor);
+        appointment.setCoAdvisor(coAdvisor);
         appointment.setStartAt(request.start());
         appointment.setEndAt(request.end());
 
@@ -174,6 +189,19 @@ public class AppointmentService {
         return appointmentMapper.toDTO(appointment, current.getId());
     }
 
+    /** RN19 e RN20: slotId é opcional; se vier, o horário precisa ser do ADMIN e a banca caber dentro dele. */
+    private AvailabilitySlot resolveSlot(AppointmentRequestDTO request, User admin) {
+        if (request.slotId() == null) {
+            return null;
+        }
+        AvailabilitySlot slot = slotRepository.findByIdAndOwnerId(request.slotId(), admin.getId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Horário proposto não encontrado"));
+        if (request.start().isBefore(slot.getStartAt()) || request.end().isAfter(slot.getEndAt())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A banca precisa caber dentro do horário proposto");
+        }
+        return slot;
+    }
+
     private AppointmentParticipant newParticipant(Appointment appointment, User user) {
         AppointmentParticipant participant = new AppointmentParticipant();
         participant.setAppointment(appointment);
@@ -188,6 +216,10 @@ public class AppointmentService {
         }
 
         List<Long> ids = userIds.stream().distinct().toList();
+        if (ids.size() < MIN_PROFESSORS || ids.size() > MAX_PROFESSORS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "A banca precisa ter de " + MIN_PROFESSORS + " a " + MAX_PROFESSORS + " professores");
+        }
         if (ids.contains(admin.getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O administrador não participa do agendamento");
         }
@@ -195,6 +227,9 @@ public class AppointmentService {
         List<User> selected = userRepository.findAllById(ids);
         if (selected.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Usuário não encontrado");
+        }
+        if (selected.stream().anyMatch(user -> user.getRole() != Role.PROFESSOR)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selecione apenas professores");
         }
         return selected;
     }
@@ -210,6 +245,38 @@ public class AppointmentService {
                 "Já existe um agendamento nesse horário para " + user.getName()
             );
         }
+    }
+
+    /** RN26 e RN27: orientador obrigatório, coorientador opcional e diferente do orientador. */
+    private void validateAdvisorIds(AppointmentRequestDTO request) {
+        if (request.advisorId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o orientador");
+        }
+        if (request.advisorId().equals(request.coAdvisorId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O coorientador precisa ser diferente do orientador");
+        }
+    }
+
+    /** RN28: orientador e coorientador fazem parte da banca. */
+    private User findInBanca(List<User> selected, Long userId, String message) {
+        if (userId == null) {
+            return null;
+        }
+        return selected.stream()
+            .filter(user -> user.getId().equals(userId))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
+    }
+
+    private String normalizeTheme(String theme) {
+        if (theme == null || theme.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o tema do TCC");
+        }
+        String normalized = theme.trim();
+        if (normalized.length() > 150) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O tema pode ter no máximo 150 caracteres");
+        }
+        return normalized;
     }
 
     private String normalizeStudent(String studentName) {

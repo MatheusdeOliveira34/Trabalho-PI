@@ -5,8 +5,12 @@ import java.util.List;
 
 public record AppointmentRequestDTO(
     String title,
+    String theme,
     String studentName,
+    Long advisorId,
+    Long coAdvisorId,
     LocalDateTime start,
     LocalDateTime end,
-    List<Long> userIds
+    List<Long> userIds,
+    Long slotId
 ) {}

@@ -6,8 +6,14 @@ import java.util.List;
 public record AppointmentResponseDTO(
     Long id,
     String title,
+    String theme,
     String studentName,
+    UserSummaryDTO advisor,
+    UserSummaryDTO coAdvisor,
     LocalDateTime start,
     LocalDateTime end,
-    List<ParticipantResponseDTO> participants
+    Long slotId,
+    String overallStatus,
+    List<ParticipantResponseDTO> participants,
+    List<UserSummaryDTO> colleagues
 ) {}

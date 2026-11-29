@@ -36,14 +36,29 @@ public class Appointment {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "slot_id")
+    private AvailabilitySlot slot;
+
     @OneToMany(mappedBy = "appointment", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<AppointmentParticipant> participants = new ArrayList<>();
 
     @Column(nullable = false, length = 150)
     private String title;
 
+    @Column(length = 150)
+    private String theme;
+
     @Column(name = "student_name", nullable = false, length = 100)
     private String studentName;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "advisor_id")
+    private User advisor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "co_advisor_id")
+    private User coAdvisor;
 
     @Column(name = "start_at", nullable = false)
     private LocalDateTime startAt;
