@@ -2,6 +2,7 @@ package com.br.app.repositories;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -44,6 +45,21 @@ public interface AppointmentParticipantRepository extends JpaRepository<Appointm
         @Param("startAt") LocalDateTime startAt,
         @Param("endAt") LocalDateTime endAt,
         @Param("appointmentId") Long appointmentId,
+        @Param("statuses") Collection<AppointmentStatus> statuses
+    );
+
+    @Query("""
+        SELECT p FROM AppointmentParticipant p
+        JOIN FETCH p.appointment a
+        WHERE p.user.id IN :userIds
+          AND p.status IN :statuses
+          AND a.startAt < :endAt
+          AND a.endAt > :startAt
+        """)
+    List<AppointmentParticipant> findBlockingInPeriod(
+        @Param("userIds") Collection<Long> userIds,
+        @Param("startAt") LocalDateTime startAt,
+        @Param("endAt") LocalDateTime endAt,
         @Param("statuses") Collection<AppointmentStatus> statuses
     );
 }

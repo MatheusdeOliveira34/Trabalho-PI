@@ -1,5 +1,6 @@
 package com.br.app.repositories;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,4 +30,7 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
         ORDER BY a.startAt ASC
         """)
     List<Appointment> findFullyAccepted(@Param("accepted") AppointmentStatus accepted);
+
+    List<Appointment> findBySlotIdIn(Collection<Long> slotIds);
+
 }
